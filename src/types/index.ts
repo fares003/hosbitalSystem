@@ -1,10 +1,10 @@
 export interface User {
   id: string;
-  email: string;
+  phone: string; // Primary unique identifier
+  email?: string; // Optional, no longer unique
   name: string;
   password: string;
   role: 'patient' | 'doctor' | 'nurse' | 'admin';
-  phone?: string;
   dateOfBirth?: string;
   address?: string;
   emergencyContact?: string;
@@ -13,6 +13,18 @@ export interface User {
   remainingSessions?: number; // Sessions remaining for patient
   createdAt: Date;
   updatedAt: Date;
+}
+
+// Alias for Patient - extends User interface for patients
+export interface Patient extends User {
+  role: 'patient';
+  packages?: Array<{
+    id: string;
+    packageName: string;
+    remainingUnits: number;
+    totalUnits: number;
+    status: string;
+  }>;
 }
 
 export interface Session {
@@ -33,17 +45,17 @@ export interface Session {
 }
 
 export interface LoginCredentials {
-  email: string;
+  phone: string;
   password: string;
 }
 
 export interface SignupData {
   name: string;
-  email: string;
+  phone: string;
   password: string;
   confirmPassword: string;
   role: 'patient' | 'doctor' | 'nurse';
-  phone?: string;
+  email?: string; // Optional
   dateOfBirth?: string;
 }
 
@@ -77,4 +89,45 @@ export interface DashboardStats {
   totalDoctors: number;
   totalAppointments: number;
   todayAppointments: number;
+}
+
+export interface Package {
+  id: string;
+  name: string;
+  price: number;
+  discount?: number; // Discount amount or percentage
+  doctorId: string;
+  doctorName: string;
+  createdBy: string; // User ID who created the package
+  createdByName: string; // Name of user who created the package
+  status: 'active' | 'inactive' | 'archived';
+  totalUnits: number; // Total number of sessions in this package
+  description?: string;
+  validityDays?: number; // How long the package is valid (in days)
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface PatientPackage {
+  id: string;
+  packageId: string;
+  packageName: string;
+  patientId: string;
+  patientName: string;
+  totalUnits: number; // Total sessions in package
+  consumedUnits: number; // Sessions used
+  remainingUnits: number; // Sessions remaining
+  totalPrice: number;
+  paidAmount: number;
+  unpaidAmount: number;
+  discount: number;
+  startDate: Date;
+  endDate?: Date; // When package expires or was completed
+  status: 'active' | 'completed' | 'expired' | 'suspended';
+  assignedBy: string; // User ID who assigned the package
+  assignedByName: string;
+  doctorId: string;
+  doctorName: string;
+  createdAt: Date;
+  updatedAt: Date;
 }

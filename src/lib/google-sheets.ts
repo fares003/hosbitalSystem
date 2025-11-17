@@ -1,6 +1,6 @@
 import { GoogleSpreadsheet } from 'google-spreadsheet';
 import { JWT } from 'google-auth-library';
-import { User, Appointment, MedicalRecord, Session } from '@/types';
+import { User, Appointment, MedicalRecord, Session, Package, PatientPackage } from '@/types';
 import { fallbackStorage } from './fallback-storage';
 
 // Function to get configuration dynamically
@@ -92,11 +92,11 @@ class GoogleSheetsDB {
 
     await usersSheet.addRow({
       id: user.id,
-      email: user.email,
+      phone: user.phone,
       name: user.name,
       password: user.password,
       role: user.role,
-      phone: user.phone || '',
+      email: user.email || '',
       dateOfBirth: user.dateOfBirth || '',
       address: user.address || '',
       emergencyContact: user.emergencyContact || '',
@@ -121,6 +121,53 @@ class GoogleSheetsDB {
     const userRow = rows.find((row: any) => row.get('email') === email);
     if (!userRow) return null;
 
+    return this.rowToUser(userRow);
+  }
+
+  async getUserByPhone(phone: string): Promise<User | null> {
+    if (this.usesFallback) return fallbackStorage.getUserByPhone(phone);
+
+    await this.init();
+    if (!this.doc) throw new Error('Google Sheets not configured');
+
+    console.log(`🔍 Searching for phone: "${phone}"`);
+    
+    // Normalize phone number by removing leading zeros and non-digits
+    const normalizePhone = (phoneNum: string) => {
+      return phoneNum.replace(/\D/g, '').replace(/^0+/, '');
+    };
+    
+    const normalizedSearchPhone = normalizePhone(phone);
+    console.log(`📞 Normalized search phone: "${normalizedSearchPhone}"`);
+    
+    const usersSheet = this.doc.sheetsByTitle['Users'];
+    const rows = await usersSheet.getRows();
+    console.log(`📋 Total users in sheet: ${rows.length}`);
+    
+    // Debug: Show all phone numbers in the sheet
+    console.log('📱 Phone numbers in database:');
+    rows.forEach((row: any, index: number) => {
+      const existingPhone = row.get('phone');
+      const normalizedDbPhone = normalizePhone(existingPhone);
+      console.log(`  - Row ${index + 1}: "${existingPhone}" → normalized: "${normalizedDbPhone}" (user: ${row.get('name')})`);
+    });
+    
+    const userRow = rows.find((row: any) => {
+      const existingPhone = row.get('phone');
+      const normalizedDbPhone = normalizePhone(existingPhone);
+      const match = normalizedDbPhone === normalizedSearchPhone;
+      if (match) {
+        console.log(`🎯 MATCH FOUND: "${existingPhone}" (normalized: "${normalizedDbPhone}") matches search "${phone}" (normalized: "${normalizedSearchPhone}")`);
+      }
+      return match;
+    });
+    
+    if (!userRow) {
+      console.log(`❌ No matching phone found for: "${phone}"`);
+      return null;
+    }
+
+    console.log(`✅ Found matching phone: "${phone}"`);
     return this.rowToUser(userRow);
   }
 
@@ -281,11 +328,11 @@ class GoogleSheetsDB {
 
     return {
       id: row.get('id'),
-      email: row.get('email'),
+      phone: row.get('phone'),
       name: row.get('name'),
       password: row.get('password'),
       role: row.get('role'),
-      phone: row.get('phone'),
+      email: row.get('email'),
       dateOfBirth: row.get('dateOfBirth'),
       address: row.get('address'),
       emergencyContact: row.get('emergencyContact'),
@@ -492,6 +539,238 @@ class GoogleSheetsDB {
 
     return this.rowToUser(userRow);
   }
+
+  // Package Management Methods
+  async getPackages(): Promise<Package[]> {
+    if (this.usesFallback) return []; // Fallback doesn't support packages yet
+
+    await this.init();
+    if (!this.doc) throw new Error('Google Sheets not configured');
+
+    // Create Packages sheet if it doesn't exist
+    let packagesSheet = this.doc.sheetsByTitle['Packages'];
+    if (!packagesSheet) {
+      packagesSheet = await this.doc.addSheet({
+        title: 'Packages',
+        headerValues: [
+          'id', 'name', 'price', 'discount', 'doctorId', 'doctorName',
+          'createdBy', 'createdByName', 'status', 'totalUnits', 'description',
+          'validityDays', 'createdAt', 'updatedAt'
+        ]
+      });
+    }
+
+    const rows = await packagesSheet.getRows();
+    return rows.map((row: any) => this.rowToPackage(row));
+  }
+
+  async createPackage(packageData: Omit<Package, 'id'>): Promise<Package> {
+    if (this.usesFallback) throw new Error('Package creation not supported in fallback mode');
+
+    await this.init();
+    if (!this.doc) throw new Error('Google Sheets not configured');
+
+    let packagesSheet = this.doc.sheetsByTitle['Packages'];
+    if (!packagesSheet) {
+      packagesSheet = await this.doc.addSheet({
+        title: 'Packages',
+        headerValues: [
+          'id', 'name', 'price', 'discount', 'doctorId', 'doctorName',
+          'createdBy', 'createdByName', 'status', 'totalUnits', 'description',
+          'validityDays', 'createdAt', 'updatedAt'
+        ]
+      });
+    }
+
+    const id = `pkg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    const newRow = await packagesSheet.addRow({
+      id,
+      name: packageData.name,
+      price: String(packageData.price),
+      discount: String(packageData.discount || 0),
+      doctorId: packageData.doctorId,
+      doctorName: packageData.doctorName,
+      createdBy: packageData.createdBy,
+      createdByName: packageData.createdByName,
+      status: packageData.status,
+      totalUnits: String(packageData.totalUnits),
+      description: packageData.description || '',
+      validityDays: String(packageData.validityDays || ''),
+      createdAt: packageData.createdAt.toISOString(),
+      updatedAt: packageData.updatedAt.toISOString(),
+    });
+
+    return this.rowToPackage(newRow);
+  }
+
+  async getPatientPackages(patientId: string): Promise<PatientPackage[]> {
+    if (this.usesFallback) return [];
+
+    await this.init();
+    if (!this.doc) throw new Error('Google Sheets not configured');
+
+    let patientPackagesSheet = this.doc.sheetsByTitle['PatientPackages'];
+    if (!patientPackagesSheet) {
+      patientPackagesSheet = await this.doc.addSheet({
+        title: 'PatientPackages',
+        headerValues: [
+          'id', 'packageId', 'packageName', 'patientId', 'patientName',
+          'totalUnits', 'consumedUnits', 'remainingUnits', 'totalPrice',
+          'paidAmount', 'unpaidAmount', 'discount', 'startDate', 'endDate',
+          'status', 'assignedBy', 'assignedByName', 'doctorId', 'doctorName',
+          'createdAt', 'updatedAt'
+        ]
+      });
+    }
+
+    const rows = await patientPackagesSheet.getRows();
+    const patientPackages = rows
+      .filter((row: any) => row.get('patientId') === patientId)
+      .map((row: any) => this.rowToPatientPackage(row));
+
+    return patientPackages;
+  }
+
+  async createPatientPackage(packageData: Omit<PatientPackage, 'id'>): Promise<PatientPackage> {
+    if (this.usesFallback) throw new Error('Patient package creation not supported in fallback mode');
+
+    await this.init();
+    if (!this.doc) throw new Error('Google Sheets not configured');
+
+    let patientPackagesSheet = this.doc.sheetsByTitle['PatientPackages'];
+    if (!patientPackagesSheet) {
+      patientPackagesSheet = await this.doc.addSheet({
+        title: 'PatientPackages',
+        headerValues: [
+          'id', 'packageId', 'packageName', 'patientId', 'patientName',
+          'totalUnits', 'consumedUnits', 'remainingUnits', 'totalPrice',
+          'paidAmount', 'unpaidAmount', 'discount', 'startDate', 'endDate',
+          'status', 'assignedBy', 'assignedByName', 'doctorId', 'doctorName',
+          'createdAt', 'updatedAt'
+        ]
+      });
+    }
+
+    const id = `pp_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    const newRow = await patientPackagesSheet.addRow({
+      id,
+      packageId: packageData.packageId,
+      packageName: packageData.packageName,
+      patientId: packageData.patientId,
+      patientName: packageData.patientName,
+      totalUnits: String(packageData.totalUnits),
+      consumedUnits: String(packageData.consumedUnits),
+      remainingUnits: String(packageData.remainingUnits),
+      totalPrice: String(packageData.totalPrice),
+      paidAmount: String(packageData.paidAmount),
+      unpaidAmount: String(packageData.unpaidAmount),
+      discount: String(packageData.discount),
+      startDate: packageData.startDate.toISOString(),
+      endDate: packageData.endDate?.toISOString() || '',
+      status: packageData.status,
+      assignedBy: packageData.assignedBy,
+      assignedByName: packageData.assignedByName,
+      doctorId: packageData.doctorId,
+      doctorName: packageData.doctorName,
+      createdAt: packageData.createdAt.toISOString(),
+      updatedAt: packageData.updatedAt.toISOString(),
+    });
+
+    return this.rowToPatientPackage(newRow);
+  }
+
+  async updatePackage(id: string, packageData: Package): Promise<Package | null> {
+    if (this.usesFallback) throw new Error('Package updates not supported in fallback mode');
+    
+    await this.init();
+    if (!this.doc) throw new Error('Google Sheets not configured');
+    
+    const sheet = this.doc.sheetsByTitle['Packages'];
+    if (!sheet) {
+      throw new Error('Packages sheet not found');
+    }
+
+    const rows = await sheet.getRows();
+    const packageRow = rows.find(row => row.get('id') === id);
+    
+    if (!packageRow) {
+      return null;
+    }
+
+    // Update the row with new data
+    packageRow.assign({
+      name: packageData.name,
+      price: String(packageData.price),
+      discount: String(packageData.discount),
+      doctorId: packageData.doctorId,
+      doctorName: packageData.doctorName,
+      totalUnits: String(packageData.totalUnits),
+      description: packageData.description || '',
+      validityDays: packageData.validityDays ? String(packageData.validityDays) : '',
+      status: packageData.status,
+      updatedAt: packageData.updatedAt.toISOString(),
+    });
+
+    await packageRow.save();
+    return this.rowToPackage(packageRow);
+  }
+
+  private rowToPackage(row: any): Package {
+    return {
+      id: row.get('id') || '',
+      name: row.get('name') || '',
+      price: parseFloat(row.get('price') || '0'),
+      discount: parseFloat(row.get('discount') || '0'),
+      doctorId: row.get('doctorId') || '',
+      doctorName: row.get('doctorName') || '',
+      createdBy: row.get('createdBy') || '',
+      createdByName: row.get('createdByName') || '',
+      status: row.get('status') || 'active',
+      totalUnits: parseInt(row.get('totalUnits') || '0'),
+      description: row.get('description') || '',
+      validityDays: row.get('validityDays') ? parseInt(row.get('validityDays')) : undefined,
+      createdAt: new Date(row.get('createdAt') || Date.now()),
+      updatedAt: new Date(row.get('updatedAt') || Date.now()),
+    };
+  }
+
+  private rowToPatientPackage(row: any): PatientPackage {
+    return {
+      id: row.get('id') || '',
+      packageId: row.get('packageId') || '',
+      packageName: row.get('packageName') || '',
+      patientId: row.get('patientId') || '',
+      patientName: row.get('patientName') || '',
+      totalUnits: parseInt(row.get('totalUnits') || '0'),
+      consumedUnits: parseInt(row.get('consumedUnits') || '0'),
+      remainingUnits: parseInt(row.get('remainingUnits') || '0'),
+      totalPrice: parseFloat(row.get('totalPrice') || '0'),
+      paidAmount: parseFloat(row.get('paidAmount') || '0'),
+      unpaidAmount: parseFloat(row.get('unpaidAmount') || '0'),
+      discount: parseFloat(row.get('discount') || '0'),
+      startDate: new Date(row.get('startDate') || Date.now()),
+      endDate: row.get('endDate') ? new Date(row.get('endDate')) : undefined,
+      status: row.get('status') || 'active',
+      assignedBy: row.get('assignedBy') || '',
+      assignedByName: row.get('assignedByName') || '',
+      doctorId: row.get('doctorId') || '',
+      doctorName: row.get('doctorName') || '',
+      createdAt: new Date(row.get('createdAt') || Date.now()),
+      updatedAt: new Date(row.get('updatedAt') || Date.now()),
+    };
+  }
 }
 
 export const db = new GoogleSheetsDB();
+
+// Singleton pattern for GoogleSheetsService
+export class GoogleSheetsService {
+  private static instance: GoogleSheetsDB;
+
+  static getInstance(): GoogleSheetsDB {
+    if (!GoogleSheetsService.instance) {
+      GoogleSheetsService.instance = new GoogleSheetsDB();
+    }
+    return GoogleSheetsService.instance;
+  }
+}

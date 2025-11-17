@@ -4,7 +4,7 @@ import { verifyPassword, generateToken } from '@/lib/auth';
 import { z } from 'zod';
 
 const loginSchema = z.object({
-  email: z.string().email('Invalid email address'),
+  phone: z.string().min(1, 'Phone number is required'),
   password: z.string().min(1, 'Password is required'),
 });
 
@@ -12,15 +12,15 @@ export async function POST(req: NextRequest) {
   console.log('=== LOGIN API CALLED ===');
   try {
     const body = await req.json();
-    console.log('Login attempt for email:', body.email);
+    console.log('Login attempt for phone:', body.phone);
     const validatedData = loginSchema.parse(body);
 
-    // Get user by email
-    const user = await db.getUserByEmail(validatedData.email);
+    // Get user by phone
+    const user = await db.getUserByPhone(validatedData.phone);
     console.log('User found:', user ? 'Yes' : 'No');
     if (!user) {
       return NextResponse.json(
-        { error: 'Invalid email or password' },
+        { error: 'Invalid phone number or password' },
         { status: 401 }
       );
     }
@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
     
     if (!isValidPassword) {
       return NextResponse.json(
-        { error: 'Invalid email or password' },
+        { error: 'Invalid phone number or password' },
         { status: 401 }
       );
     }
@@ -42,9 +42,9 @@ export async function POST(req: NextRequest) {
     const userResponse = {
       id: user.id,
       name: user.name,
+      phone: user.phone,
       email: user.email,
       role: user.role,
-      phone: user.phone,
       dateOfBirth: user.dateOfBirth,
     };
 

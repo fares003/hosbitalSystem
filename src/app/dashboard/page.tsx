@@ -9,18 +9,28 @@ import { User } from '@/types';
 interface DashboardStats {
   totalPatients: number;
   totalDoctors: number;
-  totalAppointments: number;
-  todayAppointments: number;
+  totalNurses: number;
+  totalSessions: number;
+  todaySessions: number;
+  scheduledSessions: number;
+  inProgressSessions: number;
+  completedSessions: number;
 }
 
 export default function DashboardPage() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [statsLoading, setStatsLoading] = useState(false);
   const [stats, setStats] = useState<DashboardStats>({
     totalPatients: 0,
     totalDoctors: 0,
-    totalAppointments: 0,
-    todayAppointments: 0,
+    totalNurses: 0,
+    totalSessions: 0,
+    todaySessions: 0,
+    scheduledSessions: 0,
+    inProgressSessions: 0,
+    completedSessions: 0,
   });
 
   useEffect(() => {
@@ -39,23 +49,54 @@ export default function DashboardPage() {
       const parsedUser = JSON.parse(userData);
       setUser(parsedUser);
       
-      // Redirect nurses to their specific dashboard
-      if (parsedUser.role === 'nurse') {
-        router.push('/dashboard/nurse');
-        return;
-      }
+
     } catch (error) {
       console.error('Error parsing user data:', error);
       router.push('/auth/login');
     }
 
-    // Mock stats for demonstration
-    setStats({
-      totalPatients: 150,
-      totalDoctors: 25,
-      totalAppointments: 45,
-      todayAppointments: 12,
-    });
+    // Load real stats from the API
+    const loadStats = async () => {
+      try {
+        setStatsLoading(true);
+        const response = await fetch('/api/dashboard/stats');
+        if (response.ok) {
+          const statsData = await response.json();
+          setStats(statsData);
+        } else {
+          console.error('Failed to load stats');
+          // Set default stats if API fails
+          setStats({
+            totalPatients: 0,
+            totalDoctors: 0,
+            totalNurses: 0,
+            totalSessions: 0,
+            todaySessions: 0,
+            scheduledSessions: 0,
+            inProgressSessions: 0,
+            completedSessions: 0,
+          });
+        }
+      } catch (error) {
+        console.error('Error loading stats:', error);
+        // Set default stats if API fails
+        setStats({
+          totalPatients: 0,
+          totalDoctors: 0,
+          totalNurses: 0,
+          totalSessions: 0,
+          todaySessions: 0,
+          scheduledSessions: 0,
+          inProgressSessions: 0,
+          completedSessions: 0,
+        });
+      } finally {
+        setStatsLoading(false);
+        setLoading(false);
+      }
+    };
+
+    loadStats();
   }, [router]);
 
   const handleLogout = () => {
@@ -64,7 +105,22 @@ export default function DashboardPage() {
     router.push('/auth/login');
   };
 
-  if (!user) {
+  const refreshStats = async () => {
+    try {
+      setStatsLoading(true);
+      const response = await fetch('/api/dashboard/stats');
+      if (response.ok) {
+        const statsData = await response.json();
+        setStats(statsData);
+      }
+    } catch (error) {
+      console.error('Error refreshing stats:', error);
+    } finally {
+      setStatsLoading(false);
+    }
+  };
+
+  if (!user || loading) {
     return (
       <div className="min-h-screen bg-gray-100 flex items-center justify-center">
         <div className="text-center">
@@ -80,12 +136,12 @@ export default function DashboardPage() {
       case 'doctor':
         return {
           title: 'Doctor Dashboard',
-          description: 'Manage your patients and appointments',
+          description: 'Manage your patients and sessions',
           cards: [
-            { title: 'My Patients', value: '45', description: 'Patients under your care' },
-            { title: 'Today\'s Appointments', value: stats.todayAppointments.toString(), description: 'Scheduled for today' },
-            { title: 'Pending Reports', value: '8', description: 'Medical reports to review' },
-            { title: 'Messages', value: '3', description: 'New patient messages' },
+            { title: 'Total Patients', value: stats.totalPatients.toString(), description: 'Patients in the system' },
+            { title: 'Today\'s Sessions', value: stats.todaySessions.toString(), description: 'Sessions scheduled for today' },
+            { title: 'Completed Sessions', value: stats.completedSessions.toString(), description: 'Sessions completed' },
+            { title: 'In Progress', value: stats.inProgressSessions.toString(), description: 'Currently active sessions' },
           ],
         };
       case 'nurse':
@@ -93,21 +149,21 @@ export default function DashboardPage() {
           title: 'Nurse Dashboard',
           description: 'Assist doctors and manage patient care',
           cards: [
-            { title: 'Assigned Patients', value: '32', description: 'Patients under your care' },
-            { title: 'Tasks Today', value: '15', description: 'Nursing tasks for today' },
-            { title: 'Medications', value: '28', description: 'Medications to administer' },
-            { title: 'Vital Signs', value: '12', description: 'Pending vital sign checks' },
+            { title: 'Total Patients', value: stats.totalPatients.toString(), description: 'Patients in the system' },
+            { title: 'Today\'s Sessions', value: stats.todaySessions.toString(), description: 'Sessions for today' },
+            { title: 'Scheduled Sessions', value: stats.scheduledSessions.toString(), description: 'Pending sessions' },
+            { title: 'Total Sessions', value: stats.totalSessions.toString(), description: 'All sessions in system' },
           ],
         };
       case 'patient':
         return {
           title: 'Patient Dashboard',
-          description: 'Manage your health records and appointments',
+          description: 'Manage your health records and sessions',
           cards: [
-            { title: 'Next Appointment', value: 'Dec 15', description: 'Dr. Smith - Cardiology' },
-            { title: 'Medical Records', value: '12', description: 'Available records' },
-            { title: 'Prescriptions', value: '3', description: 'Active prescriptions' },
-            { title: 'Test Results', value: '2', description: 'Recent test results' },
+            { title: 'Available Doctors', value: stats.totalDoctors.toString(), description: 'Doctors available' },
+            { title: 'Available Nurses', value: stats.totalNurses.toString(), description: 'Nurses available' },
+            { title: 'Today\'s Sessions', value: stats.todaySessions.toString(), description: 'Sessions today' },
+            { title: 'Total Sessions', value: stats.totalSessions.toString(), description: 'All sessions scheduled' },
           ],
         };
       default:
@@ -117,8 +173,8 @@ export default function DashboardPage() {
           cards: [
             { title: 'Total Patients', value: stats.totalPatients.toString(), description: 'Registered patients' },
             { title: 'Total Doctors', value: stats.totalDoctors.toString(), description: 'Active doctors' },
-            { title: 'Appointments Today', value: stats.todayAppointments.toString(), description: 'Scheduled appointments' },
-            { title: 'System Status', value: 'Online', description: 'All systems operational' },
+            { title: 'Total Nurses', value: stats.totalNurses.toString(), description: 'Active nurses' },
+            { title: 'Sessions Today', value: stats.todaySessions.toString(), description: 'Scheduled sessions' },
           ],
         };
     }
@@ -137,6 +193,9 @@ export default function DashboardPage() {
             </div>
             <div className="flex items-center space-x-4">
               <span className="text-sm text-gray-600">Welcome, {user.name}</span>
+              <Button onClick={refreshStats} variant="outline" size="sm" disabled={statsLoading}>
+                {statsLoading ? 'Loading...' : 'Refresh Stats'}
+              </Button>
               <Button onClick={handleLogout} variant="outline" size="sm">
                 Logout
               </Button>
@@ -179,39 +238,50 @@ export default function DashboardPage() {
                 {user.role === 'patient' && (
                   <>
                     <Button className="w-full" variant="outline">
-                      Book Appointment
+                      View My Sessions
                     </Button>
                     <Button className="w-full" variant="outline">
-                      View Medical History
-                    </Button>
-                    <Button className="w-full" variant="outline">
-                      Download Prescriptions
+                      Contact Support
                     </Button>
                   </>
                 )}
                 {user.role === 'doctor' && (
                   <>
-                    <Button className="w-full" variant="outline">
-                      View Patient List
+                    <Button 
+                      className="w-full" 
+                      variant="outline"
+                      onClick={() => router.push('/dashboard/nurse')}
+                    >
+                      Go to Nurse Dashboard
                     </Button>
                     <Button className="w-full" variant="outline">
-                      Create Prescription
-                    </Button>
-                    <Button className="w-full" variant="outline">
-                      Update Medical Records
+                      View All Sessions
                     </Button>
                   </>
                 )}
                 {user.role === 'nurse' && (
                   <>
-                    <Button className="w-full" variant="outline">
-                      Patient Care Tasks
+                    <Button 
+                      className="w-full" 
+                      onClick={() => router.push('/dashboard/nurse')}
+                    >
+                      Go to Nurse Dashboard
                     </Button>
                     <Button className="w-full" variant="outline">
-                      Medication Schedule
+                      View Session Schedule
+                    </Button>
+                  </>
+                )}
+                {(!user.role || (user.role !== 'patient' && user.role !== 'doctor' && user.role !== 'nurse')) && (
+                  <>
+                    <Button 
+                      className="w-full" 
+                      onClick={() => router.push('/dashboard/nurse')}
+                    >
+                      Go to Nurse Dashboard
                     </Button>
                     <Button className="w-full" variant="outline">
-                      Vital Signs Entry
+                      System Management
                     </Button>
                   </>
                 )}

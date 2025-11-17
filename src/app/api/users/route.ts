@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/google-sheets';
+import { db, GoogleSheetsService } from '@/lib/google-sheets';
+
+const sheetsService = GoogleSheetsService.getInstance();
 
 export async function GET(request: NextRequest) {
   try {
@@ -13,13 +15,35 @@ export async function GET(request: NextRequest) {
       ? users.filter(user => user.role === role)
       : users;
 
-    // Remove password field from response for security
-    const safeUsers = filteredUsers.map(user => {
-      const { password, ...safeUser } = user;
-      return safeUser;
-    });
+    // For patients, include package information
+    const usersWithPackages = await Promise.all(
+      filteredUsers.map(async (user) => {
+        const { password, ...safeUser } = user;
+        
+        if (user.role === 'patient') {
+          try {
+            const patientPackages = await sheetsService.getPatientPackages(user.id);
+            return {
+              ...safeUser,
+              packages: patientPackages.map(pkg => ({
+                id: pkg.id,
+                packageName: pkg.packageName,
+                remainingUnits: pkg.remainingUnits,
+                totalUnits: pkg.totalUnits,
+                status: pkg.status
+              }))
+            };
+          } catch (error) {
+            console.error(`Error fetching packages for patient ${user.id}:`, error);
+            return { ...safeUser, packages: [] };
+          }
+        }
+        
+        return safeUser;
+      })
+    );
 
-    return NextResponse.json(safeUsers);
+    return NextResponse.json(usersWithPackages);
   } catch (error) {
     console.error('Error fetching users:', error);
     return NextResponse.json(
@@ -32,15 +56,29 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { name, email, phone, dateOfBirth, role, totalSessions, remainingSessions } = body;
+    const { name, phone, email, dateOfBirth, role, totalSessions, remainingSessions } = body;
 
     // Validate required fields
-    if (!name || !email) {
+    if (!name || !phone) {
       return NextResponse.json(
-        { message: 'Name and email are required' },
+        { message: 'Name and phone number are required' },
         { status: 400 }
       );
     }
+
+    // Check if user already exists with this phone number
+    console.log(`🔍 Checking if phone number "${phone}" already exists...`);
+    const existingUser = await db.getUserByPhone(phone);
+    console.log(`📊 getUserByPhone result:`, existingUser ? `Found user: ${existingUser.name}` : 'No user found');
+    
+    if (existingUser) {
+      console.log(`❌ Blocking duplicate phone number: "${phone}" (existing user: ${existingUser.name})`);
+      return NextResponse.json(
+        { message: 'A patient with this phone number already exists. Please use a different phone number.' },
+        { status: 400 }
+      );
+    }
+    console.log(`✅ Phone number "${phone}" is available, proceeding with creation...`);
 
     // For patients added by nurses, we don't need a password
     const totalSess = parseInt(totalSessions) || 0;
@@ -49,8 +87,8 @@ export async function POST(request: NextRequest) {
     const patientData = {
       id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
       name,
-      email,
-      phone: phone || '',
+      phone,
+      email: email || '',
       dateOfBirth: dateOfBirth || '',
       role: role || 'patient',
       totalSessions: totalSess,
@@ -62,21 +100,10 @@ export async function POST(request: NextRequest) {
 
     console.log('Debug - Creating patient with sessions:', {
       name,
-      email,
+      phone,
       totalSessions: totalSess,
       remainingSessions: remainingSess
     });
-
-    // Check if user already exists
-    const existingUsers = await db.getAllUsers();
-    const existingUser = existingUsers.find(user => user.email === email);
-    
-    if (existingUser) {
-      return NextResponse.json(
-        { message: 'Patient with this email already exists' },
-        { status: 400 }
-      );
-    }
 
     // Create the patient
     const newPatient = await db.createUser(patientData);

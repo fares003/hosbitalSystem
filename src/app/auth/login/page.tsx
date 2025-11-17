@@ -9,14 +9,14 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 interface LoginForm {
-  email: string;
+  phone: string;
   password: string;
 }
 
 export default function LoginPage() {
   const router = useRouter();
   const [form, setForm] = useState<LoginForm>({
-    email: '',
+    phone: '',
     password: '',
   });
   const [isLoading, setIsLoading] = useState(false);
@@ -97,15 +97,15 @@ export default function LoginPage() {
               )}
               
               <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="phone">Phone Number</Label>
                 <Input
-                  id="email"
-                  name="email"
-                  type="email"
-                  value={form.email}
+                  id="phone"
+                  name="phone"
+                  type="tel"
+                  value={form.phone}
                   onChange={handleChange}
                   required
-                  placeholder="Enter your email"
+                  placeholder="Enter your phone number"
                 />
               </div>
 

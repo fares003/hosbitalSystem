@@ -10,11 +10,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 
 interface SignupForm {
   name: string;
-  email: string;
+  phone: string;
   password: string;
   confirmPassword: string;
   role: 'patient' | 'doctor' | 'nurse';
-  phone: string;
+  email: string;
   dateOfBirth: string;
 }
 
@@ -22,11 +22,11 @@ export default function SignupPage() {
   const router = useRouter();
   const [form, setForm] = useState<SignupForm>({
     name: '',
-    email: '',
+    phone: '',
     password: '',
     confirmPassword: '',
     role: 'nurse', // Changed default to nurse since patients can't self-register
-    phone: '',
+    email: '',
     dateOfBirth: '',
   });
   const [isLoading, setIsLoading] = useState(false);
@@ -100,8 +100,13 @@ export default function SignupPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <Input id="email" name="email" type="email" value={form.email} onChange={handleChange} required placeholder="Enter your email" />
+                <Label htmlFor="phone">Phone Number</Label>
+                <Input id="phone" name="phone" type="tel" value={form.phone} onChange={handleChange} required placeholder="Enter your phone number" />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="email">Email (Optional)</Label>
+                <Input id="email" name="email" type="email" value={form.email} onChange={handleChange} placeholder="Enter your email" />
               </div>
 
               <div className="space-y-2">
@@ -113,11 +118,6 @@ export default function SignupPage() {
                 <p className="text-xs text-gray-500">
                   Note: Patients are registered by nurses through the dashboard
                 </p>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="phone">Phone (Optional)</Label>
-                <Input id="phone" name="phone" type="tel" value={form.phone} onChange={handleChange} placeholder="Enter your phone number" />
               </div>
 
               <div className="space-y-2">

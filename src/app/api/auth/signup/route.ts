@@ -5,11 +5,11 @@ import { z } from 'zod';
 
 const signupSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
-  email: z.string().email('Invalid email address'),
+  phone: z.string().min(1, 'Phone number is required'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
   confirmPassword: z.string(),
   role: z.enum(['patient', 'doctor', 'nurse']),
-  phone: z.string().optional(),
+  email: z.string().optional(),
   dateOfBirth: z.string().optional(),
 }).refine((data) => data.password === data.confirmPassword, {
   message: "Passwords don't match",
@@ -21,11 +21,11 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const validatedData = signupSchema.parse(body);
 
-    // Check if user already exists
-    const existingUser = await db.getUserByEmail(validatedData.email);
+    // Check if user already exists with this phone number
+    const existingUser = await db.getUserByPhone(validatedData.phone);
     if (existingUser) {
       return NextResponse.json(
-        { error: 'User with this email already exists' },
+        { error: 'User with this phone number already exists' },
         { status: 400 }
       );
     }
@@ -36,10 +36,10 @@ export async function POST(req: NextRequest) {
     // Create user
     const userData = {
       name: validatedData.name,
-      email: validatedData.email,
+      phone: validatedData.phone,
       password: hashedPassword,
       role: validatedData.role,
-      phone: validatedData.phone,
+      email: validatedData.email,
       dateOfBirth: validatedData.dateOfBirth,
     };
 

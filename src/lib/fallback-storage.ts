@@ -39,6 +39,10 @@ export class FallbackStorage {
     return users.find(user => user.email === email) || null;
   }
 
+  async getUserByPhone(phone: string): Promise<any> {
+    return users.find(user => user.phone === phone) || null;
+  }
+
   async getUserById(id: string): Promise<any> {
     const user = users.find(user => user.id === id);
     if (!user) return null;

@@ -17,7 +17,7 @@ export function generateToken(user: User): string {
   return jwt.sign(
     { 
       userId: user.id, 
-      email: user.email, 
+      phone: user.phone, 
       role: user.role 
     },
     JWT_SECRET,
