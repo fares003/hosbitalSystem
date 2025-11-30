@@ -24,6 +24,38 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              // Inline browser detection to avoid FOUC
+              (function() {
+                var html = document.documentElement;
+                var ua = navigator.userAgent;
+                
+                // Check for gradient support
+                var el = document.createElement('div');
+                el.style.backgroundImage = '-webkit-linear-gradient(top, #000, #fff)';
+                if (el.style.backgroundImage.indexOf('gradient') === -1) {
+                  html.classList.add('no-gradients');
+                }
+                
+                // Check for old browsers
+                var isOld = false;
+                if (ua.indexOf('MSIE') !== -1 || ua.indexOf('Trident') !== -1) isOld = true;
+                
+                var chromeMatch = ua.match(/Chrome\\/(\\d+)/);
+                if (chromeMatch && parseInt(chromeMatch[1]) < 26) isOld = true;
+                
+                var firefoxMatch = ua.match(/Firefox\\/(\\d+)/);
+                if (firefoxMatch && parseInt(firefoxMatch[1]) < 16) isOld = true;
+                
+                if (isOld) html.classList.add('old-browser');
+              })();
+            `,
+          }}
+        />
+      </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >

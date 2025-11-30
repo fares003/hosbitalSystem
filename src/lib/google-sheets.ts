@@ -11,12 +11,6 @@ function getGoogleSheetsConfig() {
   
   const isConfigured = SPREADSHEET_ID && GOOGLE_SERVICE_ACCOUNT_EMAIL && GOOGLE_PRIVATE_KEY;
   
-  console.log('Dynamic Google Sheets Configuration Check:');
-  console.log('SPREADSHEET_ID:', SPREADSHEET_ID ? `Set (${SPREADSHEET_ID.substring(0, 10)}...)` : 'Not set');
-  console.log('SERVICE_ACCOUNT_EMAIL:', GOOGLE_SERVICE_ACCOUNT_EMAIL ? `Set (${GOOGLE_SERVICE_ACCOUNT_EMAIL})` : 'Not set');
-  console.log('PRIVATE_KEY:', GOOGLE_PRIVATE_KEY ? 'Set (length: ' + GOOGLE_PRIVATE_KEY.length + ')' : 'Not set');
-  console.log('Google Sheets Configured:', isConfigured);
-  
   return {
     SPREADSHEET_ID,
     GOOGLE_SERVICE_ACCOUNT_EMAIL,
@@ -29,6 +23,8 @@ class GoogleSheetsDB {
   private doc: GoogleSpreadsheet | null = null;
   private usesFallback: boolean;
   private config: any;
+  private cache: Map<string, { data: any; timestamp: number }> = new Map();
+  private cacheTimeout: number = 30 * 1000; // 30 seconds
 
   constructor() {
     this.config = getGoogleSheetsConfig();
@@ -43,23 +39,43 @@ class GoogleSheetsDB {
         });
         this.doc = new GoogleSpreadsheet(this.config.SPREADSHEET_ID, serviceAccountAuth);
       } catch (error) {
-        console.error('Error creating Google Sheets auth:', error);
         this.usesFallback = true;
       }
     }
   }
 
+  private getCached(key: string): any | null {
+    const cached = this.cache.get(key);
+    if (cached && Date.now() - cached.timestamp < this.cacheTimeout) {
+      return cached.data;
+    }
+    return null;
+  }
+
+  private setCache(key: string, data: any): void {
+    this.cache.set(key, { data, timestamp: Date.now() });
+  }
+
+  private clearCache(pattern?: string): void {
+    if (pattern) {
+      for (const key of this.cache.keys()) {
+        if (key.includes(pattern)) {
+          this.cache.delete(key);
+        }
+      }
+    } else {
+      this.cache.clear();
+    }
+  }
+
   async init() {
     if (this.usesFallback) {
-      console.log('Using fallback storage (Google Sheets not configured)');
       return;
     }
 
     try {
-      console.log('Attempting to connect to Google Sheets...');
       if (!this.doc) throw new Error('Google Sheets not configured');
       await this.doc.loadInfo();
-      console.log('Successfully connected to Google Sheets:', this.doc.title);
 
       // Ensure required sheets exist
       const sheetTitles = ['Users', 'Appointments', 'MedicalRecords'];
@@ -68,9 +84,18 @@ class GoogleSheetsDB {
           await this.doc.addSheet({ title });
         }
       }
-    } catch (error) {
-      console.error('Error initializing Google Sheets:', error);
-      throw new Error('Failed to initialize Google Sheets database');
+    } catch (error: any) {
+      // Log the actual error for debugging
+      console.error('Google Sheets initialization error:', error);
+      
+      // If rate limit hit, enable fallback temporarily
+      if (error.status === 429 || error.message?.includes('429')) {
+        console.warn('Rate limit hit, falling back to local storage temporarily');
+        this.usesFallback = true;
+        return;
+      }
+      
+      throw new Error(`Failed to initialize Google Sheets database: ${error.message}`);
     }
   }
 
@@ -130,44 +155,28 @@ class GoogleSheetsDB {
     await this.init();
     if (!this.doc) throw new Error('Google Sheets not configured');
 
-    console.log(`🔍 Searching for phone: "${phone}"`);
-    
     // Normalize phone number by removing leading zeros and non-digits
     const normalizePhone = (phoneNum: string) => {
       return phoneNum.replace(/\D/g, '').replace(/^0+/, '');
     };
     
     const normalizedSearchPhone = normalizePhone(phone);
-    console.log(`📞 Normalized search phone: "${normalizedSearchPhone}"`);
     
     const usersSheet = this.doc.sheetsByTitle['Users'];
     const rows = await usersSheet.getRows();
-    console.log(`📋 Total users in sheet: ${rows.length}`);
-    
-    // Debug: Show all phone numbers in the sheet
-    console.log('📱 Phone numbers in database:');
-    rows.forEach((row: any, index: number) => {
-      const existingPhone = row.get('phone');
-      const normalizedDbPhone = normalizePhone(existingPhone);
-      console.log(`  - Row ${index + 1}: "${existingPhone}" → normalized: "${normalizedDbPhone}" (user: ${row.get('name')})`);
-    });
     
     const userRow = rows.find((row: any) => {
       const existingPhone = row.get('phone');
       const normalizedDbPhone = normalizePhone(existingPhone);
       const match = normalizedDbPhone === normalizedSearchPhone;
-      if (match) {
-        console.log(`🎯 MATCH FOUND: "${existingPhone}" (normalized: "${normalizedDbPhone}") matches search "${phone}" (normalized: "${normalizedSearchPhone}")`);
-      }
       return match;
     });
     
     if (!userRow) {
-      console.log(`❌ No matching phone found for: "${phone}"`);
       return null;
     }
 
-    console.log(`✅ Found matching phone: "${phone}"`);
+
     return this.rowToUser(userRow);
   }
 
@@ -210,8 +219,32 @@ class GoogleSheetsDB {
     return this.rowToUser(userRow);
   }
 
+  async deleteUser(id: string): Promise<boolean> {
+    if (this.usesFallback) return fallbackStorage.deleteUser(id);
+
+    await this.init();
+    if (!this.doc) throw new Error('Google Sheets not configured');
+
+    const usersSheet = this.doc.sheetsByTitle['Users'];
+    const rows = await usersSheet.getRows();
+    const userRow = rows.find((row: any) => row.get('id') === id);
+    
+    if (!userRow) {
+
+      return false;
+    }
+
+    await userRow.delete();
+
+    return true;
+  }
+
   async getAllUsers(): Promise<User[]> {
     if (this.usesFallback) return fallbackStorage.getAllUsers();
+
+    // Check cache first
+    const cached = this.getCached('all-users');
+    if (cached) return cached;
 
     await this.init();
     if (!this.doc) throw new Error('Google Sheets not configured');
@@ -219,8 +252,23 @@ class GoogleSheetsDB {
     const usersSheet = this.doc.sheetsByTitle['Users'];
     if (!usersSheet) return [];
 
-    const rows = await usersSheet.getRows();
-    return rows.map((row: any) => this.rowToUser(row));
+    try {
+      const rows = await usersSheet.getRows();
+      const users = rows.map((row: any) => this.rowToUser(row));
+      
+      // Cache the result
+      this.setCache('all-users', users);
+      return users;
+    } catch (error: any) {
+      // If we hit rate limits, try to return cached data even if expired
+      if (error.status === 429) {
+        const expiredCache = this.cache.get('all-users');
+        if (expiredCache) {
+          return expiredCache.data;
+        }
+      }
+      throw error;
+    }
   }
 
   // Appointments
@@ -316,15 +364,6 @@ class GoogleSheetsDB {
   private rowToUser(row: any): User {
     const totalSessions = row.get('totalSessions');
     const remainingSessions = row.get('remainingSessions');
-    
-    console.log(`Debug - User ${row.get('name')}:`, {
-      totalSessions: totalSessions,
-      totalSessionsType: typeof totalSessions,
-      remainingSessions: remainingSessions,
-      remainingSessionsType: typeof remainingSessions,
-      parsedTotal: totalSessions ? parseInt(totalSessions) : 0,
-      parsedRemaining: remainingSessions ? parseInt(remainingSessions) : 0
-    });
 
     return {
       id: row.get('id'),
@@ -455,6 +494,10 @@ class GoogleSheetsDB {
       return [];
     }
 
+    // Check cache first
+    const cached = this.getCached('all-sessions');
+    if (cached) return cached;
+
     await this.init();
     if (!this.doc) throw new Error('Google Sheets not configured');
 
@@ -463,10 +506,24 @@ class GoogleSheetsDB {
       return [];
     }
 
-    const rows = await sessionsSheet.getRows();
-    const sessions = rows.map(row => this.rowToSession(row));
-    
-    return sessions.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    try {
+      const rows = await sessionsSheet.getRows();
+      const sessions = rows.map(row => this.rowToSession(row));
+      const sortedSessions = sessions.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      
+      // Cache the result
+      this.setCache('all-sessions', sortedSessions);
+      return sortedSessions;
+    } catch (error: any) {
+      // If we hit rate limits, try to return cached data even if expired
+      if (error.status === 429) {
+        const expiredCache = this.cache.get('all-sessions');
+        if (expiredCache) {
+          return expiredCache.data;
+        }
+      }
+      throw error;
+    }
   }
 
   async updateSession(sessionId: string, updates: Partial<Omit<Session, 'id' | 'createdAt'>>): Promise<Session | null> {
@@ -474,7 +531,7 @@ class GoogleSheetsDB {
       throw new Error('Sessions require Google Sheets configuration');
     }
 
-    console.log('Updating session:', sessionId, 'with:', updates);
+
 
     await this.init();
     if (!this.doc) throw new Error('Google Sheets not configured');
@@ -488,7 +545,7 @@ class GoogleSheetsDB {
     const sessionRow = rows.find(row => row.get('id') === sessionId);
 
     if (!sessionRow) {
-      console.log('Session not found with ID:', sessionId);
+
       return null;
     }
 
@@ -505,7 +562,7 @@ class GoogleSheetsDB {
     sessionRow.set('updatedAt', new Date().toISOString());
     await sessionRow.save();
     
-    console.log('Session updated successfully:', sessionId);
+
     return this.rowToSession(sessionRow);
   }
 
@@ -524,13 +581,6 @@ class GoogleSheetsDB {
     const userRow = rows.find(row => row.get('id') === userId);
 
     if (!userRow) return null;
-
-    console.log(`Debug - Updating user ${userId} sessions:`, {
-      oldTotal: userRow.get('totalSessions'),
-      oldRemaining: userRow.get('remainingSessions'),
-      newTotal: totalSessions,
-      newRemaining: remainingSessions
-    });
 
     userRow.set('totalSessions', String(totalSessions));
     userRow.set('remainingSessions', String(remainingSessions));
@@ -606,6 +656,11 @@ class GoogleSheetsDB {
   async getPatientPackages(patientId: string): Promise<PatientPackage[]> {
     if (this.usesFallback) return [];
 
+    // Check cache first
+    const cacheKey = `patient-packages-${patientId}`;
+    const cached = this.getCached(cacheKey);
+    if (cached) return cached;
+
     await this.init();
     if (!this.doc) throw new Error('Google Sheets not configured');
 
@@ -623,12 +678,25 @@ class GoogleSheetsDB {
       });
     }
 
-    const rows = await patientPackagesSheet.getRows();
-    const patientPackages = rows
-      .filter((row: any) => row.get('patientId') === patientId)
-      .map((row: any) => this.rowToPatientPackage(row));
+    try {
+      const rows = await patientPackagesSheet.getRows();
+      const patientPackages = rows
+        .filter((row: any) => row.get('patientId') === patientId)
+        .map((row: any) => this.rowToPatientPackage(row));
 
-    return patientPackages;
+      // Cache the result
+      this.setCache(cacheKey, patientPackages);
+      return patientPackages;
+    } catch (error: any) {
+      // If we hit rate limits, try to return cached data even if expired
+      if (error.status === 429) {
+        const expiredCache = this.cache.get(cacheKey);
+        if (expiredCache) {
+          return expiredCache.data;
+        }
+      }
+      throw error;
+    }
   }
 
   async createPatientPackage(packageData: Omit<PatientPackage, 'id'>): Promise<PatientPackage> {

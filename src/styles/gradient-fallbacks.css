@@ -1,0 +1,231 @@
+/* Gradient Fallbacks for Older Browsers */
+
+/* Define fallback colors and gradients for older browsers */
+.gradient-fallback-bg {
+  /* Fallback for very old browsers */
+  background-color: #dbeafe;
+  
+  /* Fallback for older browsers that support gradients but need vendor prefixes */
+  background: -webkit-linear-gradient(top left, #dbeafe, #e0e7ff);
+  background: -moz-linear-gradient(top left, #dbeafe, #e0e7ff);
+  background: -o-linear-gradient(top left, #dbeafe, #e0e7ff);
+  background: -ms-linear-gradient(top left, #dbeafe, #e0e7ff);
+  
+  /* Modern gradient (this will override in supporting browsers) */
+  background: linear-gradient(135deg, #dbeafe, #e0e7ff);
+}
+
+.gradient-fallback-modal {
+  /* Fallback solid color */
+  background-color: #059669;
+  
+  /* Old browser prefixes */
+  background: -webkit-linear-gradient(left, #059669, #0d9488);
+  background: -moz-linear-gradient(left, #059669, #0d9488);
+  background: -o-linear-gradient(left, #059669, #0d9488);
+  background: -ms-linear-gradient(left, #059669, #0d9488);
+  
+  /* Modern gradient */
+  background: linear-gradient(90deg, #059669, #0d9488);
+}
+
+.gradient-fallback-modal-content {
+  /* Fallback solid color */
+  background-color: #ffffff;
+  
+  /* Old browser prefixes */
+  background: -webkit-linear-gradient(135deg, #ffffff, #f0fdf4, #ffffff);
+  background: -moz-linear-gradient(135deg, #ffffff, #f0fdf4, #ffffff);
+  background: -o-linear-gradient(135deg, #ffffff, #f0fdf4, #ffffff);
+  background: -ms-linear-gradient(135deg, #ffffff, #f0fdf4, #ffffff);
+  
+  /* Modern gradient */
+  background: linear-gradient(135deg, #ffffff, #f0fdf4, #ffffff);
+}
+
+.gradient-fallback-text {
+  /* Fallback for browsers that don't support background-clip: text */
+  color: #059669;
+  
+  /* Progressive enhancement for supporting browsers */
+  background: -webkit-linear-gradient(left, #059669, #0d9488);
+  background: -moz-linear-gradient(left, #059669, #0d9488);
+  background: linear-gradient(90deg, #059669, #0d9488);
+  
+  /* Only apply background-clip if supported */
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Feature detection fallbacks */
+@supports not (background-clip: text) {
+  .gradient-fallback-text {
+    color: #059669 !important;
+    background: none !important;
+    -webkit-text-fill-color: initial !important;
+  }
+}
+
+.gradient-fallback-input {
+  /* Fallback solid background */
+  background-color: #ffffff;
+  
+  /* Old browser prefixes */
+  background: -webkit-linear-gradient(left, #ffffff, #f0fdf4);
+  background: -moz-linear-gradient(left, #ffffff, #f0fdf4);
+  background: -o-linear-gradient(left, #ffffff, #f0fdf4);
+  background: -ms-linear-gradient(left, #ffffff, #f0fdf4);
+  
+  /* Modern gradient */
+  background: linear-gradient(90deg, #ffffff, #f0fdf4);
+}
+
+.gradient-fallback-input-blue {
+  /* Fallback solid background */
+  background-color: #ffffff;
+  
+  /* Old browser prefixes */
+  background: -webkit-linear-gradient(left, #ffffff, #eff6ff);
+  background: -moz-linear-gradient(left, #ffffff, #eff6ff);
+  background: -o-linear-gradient(left, #ffffff, #eff6ff);
+  background: -ms-linear-gradient(left, #ffffff, #eff6ff);
+  
+  /* Modern gradient */
+  background: linear-gradient(90deg, #ffffff, #eff6ff);
+}
+
+.gradient-fallback-button-gray {
+  /* Fallback solid background */
+  background-color: #f3f4f6;
+  
+  /* Old browser prefixes */
+  background: -webkit-linear-gradient(top, #f3f4f6, #e5e7eb);
+  background: -moz-linear-gradient(top, #f3f4f6, #e5e7eb);
+  background: -o-linear-gradient(top, #f3f4f6, #e5e7eb);
+  background: -ms-linear-gradient(top, #f3f4f6, #e5e7eb);
+  
+  /* Modern gradient */
+  background: linear-gradient(180deg, #f3f4f6, #e5e7eb);
+}
+
+.gradient-fallback-button-gray:hover {
+  /* Fallback hover */
+  background-color: #e5e7eb;
+  
+  /* Old browser prefixes */
+  background: -webkit-linear-gradient(top, #e5e7eb, #d1d5db);
+  background: -moz-linear-gradient(top, #e5e7eb, #d1d5db);
+  background: -o-linear-gradient(top, #e5e7eb, #d1d5db);
+  background: -ms-linear-gradient(top, #e5e7eb, #d1d5db);
+  
+  /* Modern gradient */
+  background: linear-gradient(180deg, #e5e7eb, #d1d5db);
+}
+
+.gradient-fallback-button-green {
+  /* Fallback solid background */
+  background-color: #059669;
+  
+  /* Old browser prefixes */
+  background: -webkit-linear-gradient(left, #059669, #0d9488);
+  background: -moz-linear-gradient(left, #059669, #0d9488);
+  background: -o-linear-gradient(left, #059669, #0d9488);
+  background: -ms-linear-gradient(left, #059669, #0d9488);
+  
+  /* Modern gradient */
+  background: linear-gradient(90deg, #059669, #0d9488);
+}
+
+.gradient-fallback-button-green:hover {
+  /* Fallback hover */
+  background-color: #047857;
+  
+  /* Old browser prefixes */
+  background: -webkit-linear-gradient(left, #047857, #0f766e);
+  background: -moz-linear-gradient(left, #047857, #0f766e);
+  background: -o-linear-gradient(left, #047857, #0f766e);
+  background: -ms-linear-gradient(left, #047857, #0f766e);
+  
+  /* Modern gradient */
+  background: linear-gradient(90deg, #047857, #0f766e);
+}
+
+/* Browser-specific fixes for Internet Explorer */
+.ie-gradient-bg {
+  /* IE 8-9 gradient filter fallback */
+  filter: progid:DXImageTransform.Microsoft.gradient(startColorstr='#dbeafe', endColorstr='#e0e7ff', GradientType=1);
+}
+
+.ie-gradient-modal {
+  /* IE 8-9 gradient filter fallback */
+  filter: progid:DXImageTransform.Microsoft.gradient(startColorstr='#059669', endColorstr='#0d9488', GradientType=1);
+}
+
+/* Conditional styles for browsers that don't support modern CSS */
+.no-gradients .gradient-fallback-bg,
+.old-browser .gradient-fallback-bg {
+  background: #dbeafe !important;
+}
+
+.no-gradients .gradient-fallback-modal,
+.old-browser .gradient-fallback-modal {
+  background: #059669 !important;
+}
+
+.no-gradients .gradient-fallback-modal-content,
+.old-browser .gradient-fallback-modal-content {
+  background: #ffffff !important;
+}
+
+.no-gradients .gradient-fallback-input,
+.old-browser .gradient-fallback-input {
+  background: #ffffff !important;
+}
+
+.no-gradients .gradient-fallback-input-blue,
+.old-browser .gradient-fallback-input-blue {
+  background: #ffffff !important;
+}
+
+.no-gradients .gradient-fallback-button-gray,
+.old-browser .gradient-fallback-button-gray {
+  background: #f3f4f6 !important;
+}
+
+.no-gradients .gradient-fallback-button-green,
+.old-browser .gradient-fallback-button-green {
+  background: #059669 !important;
+}
+
+/* Additional fallbacks for Tailwind gradient classes */
+.old-browser .bg-gradient-to-br,
+.old-browser .bg-gradient-to-r,
+.old-browser .bg-gradient-to-l,
+.old-browser .bg-gradient-to-t,
+.old-browser .bg-gradient-to-b {
+  background-image: none !important;
+}
+
+/* Specific overrides for common Tailwind gradient combinations */
+.old-browser .from-blue-50.to-indigo-100 {
+  background: #dbeafe !important;
+}
+
+.old-browser .from-green-600.to-teal-500 {
+  background: #059669 !important;
+}
+
+.old-browser .from-gray-100.to-gray-200 {
+  background: #f3f4f6 !important;
+}
+
+/* Hide gradient text effects in old browsers and show solid color instead */
+.old-browser .bg-clip-text,
+.no-background-clip-text .bg-clip-text {
+  background: none !important;
+  -webkit-background-clip: initial !important;
+  background-clip: initial !important;
+  -webkit-text-fill-color: initial !important;
+  color: #059669 !important;
+}

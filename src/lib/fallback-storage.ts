@@ -63,6 +63,14 @@ export class FallbackStorage {
     return userWithoutPassword;
   }
 
+  async deleteUser(id: string): Promise<boolean> {
+    const userIndex = users.findIndex(user => user.id === id);
+    if (userIndex === -1) return false;
+
+    users.splice(userIndex, 1);
+    return true;
+  }
+
   // Appointment methods
   async createAppointment(appointmentData: any): Promise<any> {
     const appointment = {

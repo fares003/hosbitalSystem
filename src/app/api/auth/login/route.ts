@@ -9,15 +9,15 @@ const loginSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  console.log('=== LOGIN API CALLED ===');
+
   try {
     const body = await req.json();
-    console.log('Login attempt for phone:', body.phone);
+
     const validatedData = loginSchema.parse(body);
 
     // Get user by phone
     const user = await db.getUserByPhone(validatedData.phone);
-    console.log('User found:', user ? 'Yes' : 'No');
+
     if (!user) {
       return NextResponse.json(
         { error: 'Invalid phone number or password' },

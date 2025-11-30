@@ -918,6 +918,89 @@ function AssignPackageModal({
   );
 }
 
+// Delete Confirmation Modal Component
+function DeleteConfirmationModal({ 
+  patient, 
+  onClose, 
+  onSuccess 
+}: { 
+  patient: Patient; 
+  onClose: () => void; 
+  onSuccess: () => void; 
+}) {
+  const [loading, setLoading] = useState(false);
+
+  const handleDelete = async () => {
+    setLoading(true);
+
+    try {
+      const response = await fetch(`/api/users/${patient.id}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (response.ok) {
+        alert('✅ Patient deleted successfully!');
+        onSuccess();
+        onClose();
+      } else {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Failed to delete patient');
+      }
+    } catch (error) {
+      console.error('Error deleting patient:', error);
+      alert('❌ Error deleting patient: ' + (error instanceof Error ? error.message : 'Unknown error'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-lg shadow-xl max-w-md w-full">
+        <div className="p-6">
+          <div className="mb-4">
+            <h3 className="text-lg font-semibold text-red-600 mb-2">Delete Patient</h3>
+            <p className="text-gray-700">
+              Are you sure you want to delete <strong>{patient.name}</strong>? 
+              This action cannot be undone and will remove all patient data including sessions and packages.
+            </p>
+          </div>
+
+          <div className="flex gap-3 justify-end">
+            <button
+              onClick={onClose}
+              disabled={loading}
+              className="px-4 py-2 text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-500"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleDelete}
+              disabled={loading}
+              className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500"
+            >
+              {loading ? (
+                <>
+                  <svg className="animate-spin -ml-1 mr-3 h-4 w-4 text-white inline" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                  Deleting...
+                </>
+              ) : (
+                '🗑️ Delete Patient'
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function NurseDashboard() {
   const [patients, setPatients] = useState<Patient[]>([]);
   const [filteredPatients, setFilteredPatients] = useState<Patient[]>([]);
@@ -935,6 +1018,7 @@ export default function NurseDashboard() {
   const [showAddPatientModal, setShowAddPatientModal] = useState(false);
   const [showDispatchSessionModal, setShowDispatchSessionModal] = useState(false);
   const [showAssignPackageModal, setShowAssignPackageModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
   const [newPatient, setNewPatient] = useState({
     name: '',
@@ -959,12 +1043,14 @@ export default function NurseDashboard() {
 
   const loadDashboardData = async () => {
     try {
-      // Load all patients
+      // Load all patients without packages to reduce API calls
       const patientsRes = await fetch('/api/users?role=patient');
       if (patientsRes.ok) {
         const patientsData = await patientsRes.json();
         setPatients(patientsData);
-        setFilteredPatients(patientsData); // Initialize filtered list
+      } else {
+        console.error('Failed to load patients:', patientsRes.status, patientsRes.statusText);
+        // Still continue with other requests
       }
 
       // Load all sessions
@@ -972,9 +1058,15 @@ export default function NurseDashboard() {
       if (sessionsRes.ok) {
         const sessionsData = await sessionsRes.json();
         setSessions(sessionsData);
+      } else {
+        console.error('Failed to load sessions:', sessionsRes.status, sessionsRes.statusText);
+        // Set empty sessions if failed
+        setSessions([]);
       }
     } catch (error) {
       console.error('Error loading dashboard data:', error);
+      // Show user-friendly error message
+      alert('⚠️ Some data could not be loaded due to server issues. Please try refreshing the page.');
     } finally {
       setLoading(false);
     }
@@ -987,7 +1079,13 @@ export default function NurseDashboard() {
 
   // Filter and sort patients based on search term and filters
   useEffect(() => {
-    let filtered = patients;
+    // Don't filter if patients haven't loaded yet
+    if (!patients || patients.length === 0) {
+      setFilteredPatients([]);
+      return;
+    }
+
+    let filtered = [...patients]; // Create a proper copy
 
     // Apply search filter
     if (searchTerm.trim()) {
@@ -1223,27 +1321,14 @@ export default function NurseDashboard() {
 
   const getTodaysSessions = (patientId: string) => {
     const today = new Date().toISOString().split('T')[0];
-    console.log('Debug - Looking for today\'s sessions. Today:', today);
-    console.log('Debug - All sessions:', sessions);
     
     const filteredSessions = sessions.filter(session => {
       const sessionDate = session.date.split('T')[0];
-      const matches = session.patientId === patientId && 
-                     sessionDate === today &&
-                     session.status === 'scheduled';
-      
-      console.log(`Debug - Session ${session.id}:`, {
-        sessionDate,
-        patientId: session.patientId,
-        targetPatientId: patientId,
-        status: session.status,
-        matches
-      });
-      
-      return matches;
+      return session.patientId === patientId && 
+             sessionDate === today &&
+             session.status === 'scheduled';
     });
     
-    console.log('Debug - Today\'s sessions found:', filteredSessions);
     return filteredSessions;
   };
 
@@ -1257,6 +1342,11 @@ export default function NurseDashboard() {
     setShowDispatchSessionModal(true);
   };
 
+  const handleDeletePatient = (patient: Patient) => {
+    setSelectedPatient(patient);
+    setShowDeleteModal(true);
+  };
+
   const handleStartSession = async (patient: Patient) => {
     const todaysSessions = getTodaysSessions(patient.id);
     
@@ -1267,7 +1357,6 @@ export default function NurseDashboard() {
 
     try {
       const session = todaysSessions[0];
-      console.log('Starting session:', session.id);
       
       const response = await fetch(`/api/sessions/${session.id}`, {
         method: 'PUT',
@@ -1281,7 +1370,6 @@ export default function NurseDashboard() {
 
       if (response.ok) {
         const updatedSession = await response.json();
-        console.log('Session started successfully:', updatedSession.id);
         
         // Update remaining sessions for the patient
         const updateUserResponse = await fetch('/api/users/update-sessions', {
@@ -1771,6 +1859,14 @@ export default function NurseDashboard() {
                                 Start Session
                               </Button>
                             )}
+                            <Button
+                              onClick={() => handleDeletePatient(patient)}
+                              size="sm"
+                              variant="outline"
+                              className="bg-red-50 text-red-700 border-red-300 hover:bg-red-100"
+                            >
+                              🗑️ Delete
+                            </Button>
                           </div>
                         </td>
                       </tr>
@@ -1862,6 +1958,20 @@ export default function NurseDashboard() {
             loadDashboardData(); // Reload to show updated package info
           }}
           patient={selectedPatient}
+        />
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteModal && selectedPatient && (
+        <DeleteConfirmationModal
+          patient={selectedPatient}
+          onClose={() => {
+            setShowDeleteModal(false);
+            setSelectedPatient(null);
+          }}
+          onSuccess={() => {
+            loadDashboardData(); // Reload patient list
+          }}
         />
       )}
     </div>

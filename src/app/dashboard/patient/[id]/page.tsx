@@ -593,7 +593,18 @@ export default function PatientDetailPage({ params }: PatientDetailPageProps) {
       
       // Fetch patient info
       const usersResponse = await fetch('/api/users');
+      if (!usersResponse.ok) {
+        throw new Error(`Failed to fetch users: ${usersResponse.status} ${usersResponse.statusText}`);
+      }
+      
       const users = await usersResponse.json();
+      
+      // Ensure users is an array
+      if (!Array.isArray(users)) {
+        console.error('Users response is not an array:', users);
+        throw new Error('Invalid users data format - received: ' + typeof users);
+      }
+      
       const patientData = users.find((user: any) => user.id === patientId);
       
       if (!patientData) {
@@ -634,6 +645,14 @@ export default function PatientDetailPage({ params }: PatientDetailPageProps) {
       
     } catch (error) {
       console.error('Error fetching patient details:', error);
+      // If it's a "patient not found" error, set patient to null
+      // Otherwise, we might want to show a different error state
+      if (error instanceof Error && error.message === 'Patient not found') {
+        setPatient(null);
+      } else {
+        // For other errors, we could set an error state
+        setPatient(null);
+      }
     } finally {
       setLoading(false);
     }

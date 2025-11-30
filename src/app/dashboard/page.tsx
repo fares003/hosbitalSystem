@@ -38,9 +38,7 @@ export default function DashboardPage() {
     const token = localStorage.getItem('token');
     const userData = localStorage.getItem('user');
     if (!token || !userData) {
-      console.log(
-        "before the issue"
-      )
+
       router.push('/auth/login');
       return;
     }
